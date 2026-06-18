@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """
-Post-commit hook 调用：解析最新 commit subject，按 type 追加条目到
-CHANGELOG.md 的 [Unreleased] section。
+Post-commit hook 调用：解析最新 commit subject，追加条目到
+CHANGELOG.md [Unreleased] 的 `### English Changelog` 段。
 
-type -> Keep a Changelog section 映射:
+CHANGELOG.md 每个版本下分两段：
+  - `### English Changelog`：本脚本自动追加（按 commit type 加 Keep a Changelog
+    类别前缀，如 `__Added__`、`__Fixed__`）。发版时可人工重写为更有意义的主题。
+  - `### 中文更新日志`：由人工在发版前翻译补全。
+
+type → Keep a Changelog 类别前缀:
   feat                       -> Added
   fix                        -> Fixed
   perf / refactor            -> Changed
   revert                     -> Removed
   docs / style / test / build
-  / ci / chore               -> Changed (default)
+  / ci / chore               -> Changed
 
-保持 Keep a Changelog 推荐的 section 顺序：
-  Added → Changed → Deprecated → Removed → Fixed → Security
-
-幂等：同一条目（基于 description 文本）已在文件中则跳过。
+幂等：同一条目（基于完整文本）已在文件任何位置存在则跳过。
 非阻塞：任何失败都打印警告后 exit 0，不影响 git commit。
 """
 import re
@@ -25,9 +27,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 
-SECTION_ORDER = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
-
-TYPE_TO_SECTION = {
+TYPE_TO_CATEGORY = {
     "feat": "Added",
     "fix": "Fixed",
     "perf": "Changed",
@@ -49,14 +49,6 @@ SUBJECT_RE = re.compile(
 )
 
 VERSION_HEADER_RE = re.compile(r"^##\s+\[\d+\.\d+\.\d+\]")
-
-
-def section_priority(name):
-    """Sort priority for a section name. Unknown sections go last."""
-    try:
-        return SECTION_ORDER.index(name)
-    except ValueError:
-        return len(SECTION_ORDER)
 
 
 def get_latest_subject():
@@ -83,41 +75,45 @@ def ensure_unreleased(lines):
     return None
 
 
-def parse_unreleased_block(lines, unreleased_idx):
-    """
-    解析 [Unreleased] 块内的 sections。
-    返回 (block_end_idx, sections_dict)。
-    """
-    block_end = len(lines)
+def find_block_end(lines, unreleased_idx):
+    """[Unreleased] 块结束 = 下一个 `## ` 行索引，或文件末尾。"""
     for i in range(unreleased_idx + 1, len(lines)):
         if lines[i].startswith("## "):
-            block_end = i
-            break
+            return i
+    return len(lines)
 
-    sections = {}
-    current = None
+
+def find_or_create_english_section(lines, unreleased_idx, block_end):
+    """
+    在 [Unreleased] 块内查找 `### English Changelog` 段头；
+    缺失时插入 `### English Changelog` + 空段 + `### 中文更新日志` 双语结构。
+    返回 (english_start_idx, possibly_updated_block_end)。
+    """
     for i in range(unreleased_idx + 1, block_end):
-        line = lines[i]
-        m = re.match(r"^###\s+(.+?)\s*$", line)
-        if m:
-            current = m.group(1).strip()
-            sections.setdefault(current, [])
-        elif current is not None and line.startswith("- "):
-            sections[current].append(line)
-    return block_end, sections
+        if lines[i].strip() == "### English Changelog":
+            return i, block_end
+
+    scaffold = ["", "### English Changelog", "", "### 中文更新日志", ""]
+    for offset, content in enumerate(scaffold):
+        lines.insert(unreleased_idx + 1 + offset, content)
+    return unreleased_idx + 2, block_end + len(scaffold)
 
 
-def rebuild_block(sections):
-    """按 Keep a Changelog 推荐顺序重建 [Unreleased] 块内容。"""
-    out = [""]
-    for name in sorted(sections.keys(), key=section_priority):
-        entries = sections[name]
-        if not entries:
-            continue
-        out.append(f"### {name}")
-        out.extend(entries)
-        out.append("")
-    return out
+def find_insert_position(lines, english_start, block_end):
+    """
+    在 `### English Changelog` 段内定位新条目的插入位置：
+      - 若段内已有条目：返回最后一个 `- ` 行 + 1
+      - 若段内无条目：返回段头 + 2（跳过空行）
+    """
+    last_entry = None
+    for i in range(english_start + 1, block_end):
+        if lines[i].startswith("### "):
+            break
+        if lines[i].startswith("- "):
+            last_entry = i
+    if last_entry is None:
+        return english_start + 2
+    return last_entry + 1
 
 
 def main():
@@ -135,8 +131,8 @@ def main():
         return 0
 
     type_, desc = m.group(1), m.group(2)
-    section = TYPE_TO_SECTION.get(type_, "Changed")
-    entry = f"- {desc}"
+    category = TYPE_TO_CATEGORY.get(type_, "Changed")
+    entry = f"- __{category}__: {desc}"
 
     if not CHANGELOG.exists():
         print(f"[changelog] CHANGELOG.md missing at {CHANGELOG}")
@@ -144,7 +140,6 @@ def main():
 
     lines = CHANGELOG.read_text(encoding="utf-8").split("\n")
 
-    # 全局去重：条目已存在于文件任何位置则跳过
     if entry in lines:
         print(f"[changelog] skip duplicate: {entry}")
         return 0
@@ -154,14 +149,15 @@ def main():
         print("[changelog] no [Unreleased] and no version header — skip")
         return 0
 
-    block_end, sections = parse_unreleased_block(lines, unreleased_idx)
-    sections.setdefault(section, []).append(entry)
+    block_end = find_block_end(lines, unreleased_idx)
+    english_start, block_end = find_or_create_english_section(
+        lines, unreleased_idx, block_end
+    )
+    insert_at = find_insert_position(lines, english_start, block_end)
 
-    new_block = rebuild_block(sections)
-    new_lines = lines[:unreleased_idx + 1] + new_block + lines[block_end:]
-
-    CHANGELOG.write_text("\n".join(new_lines), encoding="utf-8")
-    print(f"[changelog] added {entry} under ### {section}")
+    lines.insert(insert_at, entry)
+    CHANGELOG.write_text("\n".join(lines), encoding="utf-8")
+    print(f"[changelog] added {entry} under ### English Changelog")
     return 0
 
 

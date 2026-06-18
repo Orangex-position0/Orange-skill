@@ -42,9 +42,14 @@ npx skills@latest update
 ### 发版流程
 
 1. 在 Claude Code 里跑 `/changelog-generator` 整理 `[Unreleased]`
-2. 改 `CHANGELOG.md`：`[Unreleased]` → `[1.x.y] - YYYY-MM-DD`，新建空 `[Unreleased]`
-3. `git commit -m "chore: release v1.x.y"`
-4. `git tag -a v1.x.y -m "v1.x.y: ..."`
+2. 手动补全 `### 中文更新日志` 段（`post-commit` hook 只追加英文条目）
+3. 改 `CHANGELOG.md`：`[Unreleased]` → `[1.x.y] - YYYY-MM-DD`，新建空 `[Unreleased]`（保留 `### English Changelog` 和 `### 中文更新日志` 两个空段）
+4. `git commit -m "chore: release v1.x.y"`
+5. `git tag -a v1.x.y -m "v1.x.y: ..."`
+6. `git push github main && git push github v1.x.y`
+7. `./scripts/create-release.sh 1.x.y "1.x.y Theme 🎯"` —— 自动抽取 CHANGELOG 双语段落作为 release notes（参考 [tw93/Waza](https://github.com/tw93/Waza/releases) 的双语风格）
+
+> 前置：`gh auth login` 已登录。Release 标题建议用 `版本号 + 主题词 + emoji`。
 
 ## License
 
