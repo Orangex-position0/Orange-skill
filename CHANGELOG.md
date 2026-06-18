@@ -10,6 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0] - 2026-06-18
 
 ### Added
-- 首次发布，包含 11 个 skill：api-query, changelog-generator, codebase-learner,
-  code-interview, frontend-design, ppp-generator, project-interview-prep,
-  repo-analyzer, skill-creator, tech-blog-coach, to-prd.
+- 首次发布，包含 8 个 skill：api-query, changelog-generator, codebase-learner,
+  code-interview, ppp-generator, project-interview-prep, repo-analyzer,
+  tech-blog-coach.
