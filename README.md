@@ -19,7 +19,6 @@ npx skills@latest add <your-username>/skills -a claude-code -g -y
 | ppp-generator          | PPP（Progress-Plans-Problems）工作文档 |
 | project-interview-prep | 项目面试题生成                         |
 | repo-analyzer          | 仓库架构与技术栈分析                   |
-| skill-creator          | Skill 元指南                           |
 | tech-blog-coach        | 费曼学习法技术博客教练                 |
 
 ## 更新
