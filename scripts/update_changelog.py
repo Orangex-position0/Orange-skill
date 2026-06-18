@@ -11,7 +11,10 @@ type -> Keep a Changelog section 映射:
   docs / style / test / build
   / ci / chore               -> Changed (default)
 
-幂等：同一条目（基于 description 文本）不重复追加。
+保持 Keep a Changelog 推荐的 section 顺序：
+  Added → Changed → Deprecated → Removed → Fixed → Security
+
+幂等：同一条目（基于 description 文本）已在文件中则跳过。
 非阻塞：任何失败都打印警告后 exit 0，不影响 git commit。
 """
 import re
@@ -21,6 +24,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
+
+SECTION_ORDER = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
 
 TYPE_TO_SECTION = {
     "feat": "Added",
@@ -43,6 +48,16 @@ SUBJECT_RE = re.compile(
     r": (.+)$"
 )
 
+VERSION_HEADER_RE = re.compile(r"^##\s+\[\d+\.\d+\.\d+\]")
+
+
+def section_priority(name):
+    """Sort priority for a section name. Unknown sections go last."""
+    try:
+        return SECTION_ORDER.index(name)
+    except ValueError:
+        return len(SECTION_ORDER)
+
 
 def get_latest_subject():
     r = subprocess.run(
@@ -52,13 +67,65 @@ def get_latest_subject():
     return r.stdout.strip()
 
 
+def ensure_unreleased(lines):
+    """
+    找到 [Unreleased] 行；缺失时在第一个版本号 header 前插入。
+    返回 [Unreleased] 行的 index，或 None（无法插入）。
+    """
+    for i, l in enumerate(lines):
+        if l.strip() == "## [Unreleased]":
+            return i
+    for i, l in enumerate(lines):
+        if VERSION_HEADER_RE.match(l):
+            lines.insert(i, "")
+            lines.insert(i, "## [Unreleased]")
+            return i
+    return None
+
+
+def parse_unreleased_block(lines, unreleased_idx):
+    """
+    解析 [Unreleased] 块内的 sections。
+    返回 (block_end_idx, sections_dict)。
+    """
+    block_end = len(lines)
+    for i in range(unreleased_idx + 1, len(lines)):
+        if lines[i].startswith("## "):
+            block_end = i
+            break
+
+    sections = {}
+    current = None
+    for i in range(unreleased_idx + 1, block_end):
+        line = lines[i]
+        m = re.match(r"^###\s+(.+?)\s*$", line)
+        if m:
+            current = m.group(1).strip()
+            sections.setdefault(current, [])
+        elif current is not None and line.startswith("- "):
+            sections[current].append(line)
+    return block_end, sections
+
+
+def rebuild_block(sections):
+    """按 Keep a Changelog 推荐顺序重建 [Unreleased] 块内容。"""
+    out = [""]
+    for name in sorted(sections.keys(), key=section_priority):
+        entries = sections[name]
+        if not entries:
+            continue
+        out.append(f"### {name}")
+        out.extend(entries)
+        out.append("")
+    return out
+
+
 def main():
     subject = get_latest_subject()
     if not subject:
         print("[changelog] no commits")
         return 0
 
-    # 防递归：跳过自动 changelog commit
     if subject == "chore: update CHANGELOG [auto]":
         return 0
 
@@ -77,55 +144,23 @@ def main():
 
     lines = CHANGELOG.read_text(encoding="utf-8").split("\n")
 
-    # 简单去重：entry 文本已存在则跳过
+    # 全局去重：条目已存在于文件任何位置则跳过
     if entry in lines:
         print(f"[changelog] skip duplicate: {entry}")
         return 0
 
-    # 找 [Unreleased] 行
-    try:
-        unreleased_idx = next(
-            i for i, l in enumerate(lines) if l.strip() == "## [Unreleased]"
-        )
-    except StopIteration:
-        print("[changelog] no [Unreleased] section in CHANGELOG.md")
+    unreleased_idx = ensure_unreleased(lines)
+    if unreleased_idx is None:
+        print("[changelog] no [Unreleased] and no version header — skip")
         return 0
 
-    # 找 [Unreleased] 块结束（下一个 ## 或文件末）
-    block_end = len(lines)
-    for i in range(unreleased_idx + 1, len(lines)):
-        if lines[i].startswith("## "):
-            block_end = i
-            break
+    block_end, sections = parse_unreleased_block(lines, unreleased_idx)
+    sections.setdefault(section, []).append(entry)
 
-    # 在块内找现有 section
-    section_idx = None
-    for i in range(unreleased_idx + 1, block_end):
-        if lines[i].strip() == f"### {section}":
-            section_idx = i
-            break
+    new_block = rebuild_block(sections)
+    new_lines = lines[:unreleased_idx + 1] + new_block + lines[block_end:]
 
-    if section_idx is not None:
-        # section 已存在：找 section 内最后一条 - 开头的行，在其后插入
-        insert_at = section_idx + 1
-        for i in range(section_idx + 1, block_end):
-            if lines[i].startswith("### "):
-                break
-            if lines[i].startswith("- "):
-                insert_at = i + 1
-        lines.insert(insert_at, entry)
-    else:
-        # section 不存在：在 [Unreleased] 标题后插入新 section
-        # 跳过紧跟的空行
-        insert_at = unreleased_idx + 1
-        while insert_at < block_end and lines[insert_at].strip() == "":
-            insert_at += 1
-        # 倒序 insert 实现"按顺序插入 section / entry / 空行"
-        lines.insert(insert_at, "")
-        lines.insert(insert_at, entry)
-        lines.insert(insert_at, f"### {section}")
-
-    CHANGELOG.write_text("\n".join(lines), encoding="utf-8")
+    CHANGELOG.write_text("\n".join(new_lines), encoding="utf-8")
     print(f"[changelog] added {entry} under ### {section}")
     return 0
 
