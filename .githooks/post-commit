@@ -1,0 +1,26 @@
+#!/bin/bash
+# post-commit hook：commit 成功后自动追加条目到 CHANGELOG.md [Unreleased]
+# 防递归：跳过自动 changelog commit 本身
+
+cd "$(git rev-parse --show-toplevel)" || exit 0
+
+last_msg=$(git log -1 --pretty=%s)
+
+# 跳过自动 changelog commit
+if [ "$last_msg" = "chore: update CHANGELOG [auto]" ]; then
+  exit 0
+fi
+
+# 跑 Python 更新 CHANGELOG（失败不阻塞）
+python scripts/update_changelog.py || {
+  echo "⚠ changelog update failed (non-blocking)" >&2
+  exit 0
+}
+
+# 如果 CHANGELOG 变了，加一个 follow-up commit
+if ! git diff --quiet CHANGELOG.md; then
+  git add CHANGELOG.md
+  git commit -m "chore: update CHANGELOG [auto]" --no-verify
+fi
+
+exit 0

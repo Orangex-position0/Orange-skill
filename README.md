@@ -27,6 +27,25 @@ npx skills@latest add <your-username>/skills -a claude-code -g -y
 npx skills@latest update
 ```
 
+## 开发
+
+### 首次 clone 后启用 git hooks
+
+```bash
+./scripts/setup-hooks.sh
+```
+
+启用后：
+- `commit-msg`：强制 commit message 符合 Conventional Commits（不合规会被拒）
+- `post-commit`：自动追加条目到 `CHANGELOG.md` 的 `[Unreleased]`
+
+### 发版流程
+
+1. 在 Claude Code 里跑 `/changelog-generator` 整理 `[Unreleased]`
+2. 改 `CHANGELOG.md`：`[Unreleased]` → `[1.x.y] - YYYY-MM-DD`，新建空 `[Unreleased]`
+3. `git commit -m "chore: release v1.x.y"`
+4. `git tag -a v1.x.y -m "v1.x.y: ..."`
+
 ## License
 
 MIT

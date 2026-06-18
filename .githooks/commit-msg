@@ -1,0 +1,23 @@
+#!/bin/bash
+# commit-msg hook：强制 commit message 符合 Conventional Commits 1.0.0
+# 不合规直接 exit 1（commit 被拒绝）
+
+msg=$(cat "$1")
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+'
+
+if ! echo "$msg" | grep -qE "$pattern"; then
+  echo "" >&2
+  echo "✗ Commit message 不符合 Conventional Commits 规范" >&2
+  echo "" >&2
+  echo "  期望格式: <type>[optional scope]: <description>" >&2
+  echo "  合法 type: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert" >&2
+  echo "" >&2
+  echo "  示例:" >&2
+  echo "    feat(api-query): add Rust support" >&2
+  echo "    fix: correct date format across years" >&2
+  echo "    docs(readme): update install command" >&2
+  echo "" >&2
+  echo "  你的 message: $msg" >&2
+  echo "" >&2
+  exit 1
+fi
