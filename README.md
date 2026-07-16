@@ -29,6 +29,22 @@ npx skills@latest update
 
 ## 开发
 
+### 本地编辑：用 directory junction 链接到 .claude/skills
+
+直接在 `~/.claude/skills/<skill>` 编辑、又在 repo 里另存一份，容易漏同步。改为让 `~/.claude/skills/<skill>` 以 **directory junction** 指向 repo 里的真实目录，实现单一数据源——编辑即改 repo，`commit/push` 即同步。
+
+前提：本 repo 已 clone 到本地（下例为 `E:\test\skills`）。在 **cmd**（非 PowerShell）中运行：
+
+```cmd
+cd /d E:\test\skills
+for %s in (api-query changelog-generator codebase-learner code-interview ppp-generator project-interview-prep repo-analyzer tech-blog-coach) do mklink /J "%USERPROFILE%\.claude\skills\%s" "%CD%\skills\%s"
+```
+
+注意：
+
+- `mklink /J` 创建的是 directory junction，无需管理员权限（区别于需要管理员/开发者模式的 symlink）。
+- 若 `~/.claude/skills/<skill>` 已存在真实目录，建立 junction 前需先删除；删除前务必确认其内容已同步到 repo，避免丢失改动。
+
 ### 首次 clone 后启用 git hooks
 
 ```bash
