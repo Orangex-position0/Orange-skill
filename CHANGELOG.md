@@ -13,6 +13,7 @@ with bilingual release notes (English + 中文) per version, similar to
 - __Automation__: add git hooks to enforce conventional commits and auto-update CHANGELOG
 - __Fix__: maintain Keep a Changelog section order in update_changelog
 - __Added__: support bilingual GitHub Release notes via gh CLI
+- __Added__: add version tracking for revised posts
 
 ### 中文更新日志
 - __自动化__: 添加 git hooks 强制 conventional commits 并自动更新 CHANGELOG
