@@ -1,11 +1,21 @@
 ---
 title: "[使用 xxx 处理 xxx]"
-date: "[发布日期]"
+date: "[首次发布日期 YYYY-MM-DD]"
+lastmod: "[最后修改日期 YYYY-MM-DD，首次发布时与 date 相同]"
+version: "[语义化版本号，首次发布为 v1.0]"
 tags: ["标签1", "标签2", "标签3"]
 category: "[分类]"
 author: "[作者名]"
 description: "[一句话描述文章核心价值：使用 xxx（技术方案）解决 xxx（问题）]"
 ---
+
+**📝 更新记录**
+
+| 版本 | 日期 | 说明 |
+|------|------|------|
+| v1.0 | YYYY-MM-DD | 首次发布 |
+
+（修改已发布文章时：在表格顶部追加新版本行，并同步更新 front matter 的 `lastmod` 与 `version` 字段。维护规则见 SKILL.md「版本管理」一节。）
 
 ## 1. 背景 & 问题
 
